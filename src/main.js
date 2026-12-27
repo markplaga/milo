@@ -25,7 +25,7 @@ function button(parent,title,fn,css=''){
  const b=document.createElement('button');b.className=css;b.innerHTML=title;b.onclick=fn;$(parent).append(b);return b
 }
 $('#profile').onclick=()=>{
- show('Milo','<span class="portrait"></span><p style="text-align:center">Golden Retriever · '+$('#mood').textContent+'</p><p>Tap me for a pet, or choose Fetch to throw my favorite ball. Drag across the landscape to look around.</p>')
+ show('Milo','<span class="portrait"></span><p style="text-align:center">Golden Retriever · '+$('#mood').textContent+'</p><p>Tap me for a pet, or choose Fetch to throw my favorite ball. Drag left or right to turn me around.</p>')
  button('section','Give Milo a treat',()=>{modal.close();act('Treat')},'primary')
 }
 $('#settings').onclick=()=>{
@@ -42,7 +42,7 @@ $('#place').onclick=()=>{
  b.style.backgroundImage='linear-gradient(90deg,#0007,transparent),url(./'+i+'.webp)'
  })
 }
-const lines={Pet:['I love you!','Loved'],Fetch:['Watch me!','Playful',1],Treat:['Yum!','Delighted',2],Paw:['High five!','Proud',3],Jump:['Wheee!','Excited',null],Down:['So comfy!','Relaxed'],Bow:['Your turn!','Playful',1]}
+const lines={Walk:['Let’s go!','Exploring',3],Pet:['I love you!','Loved'],Fetch:['Watch me!','Playful',1],Treat:['Yum!','Delighted',2],Paw:['High five!','Proud',3],Jump:['Wheee!','Excited',null],Down:['So comfy!','Relaxed'],Bow:['Your turn!','Playful',1]}
 function act(name){
  $('#tricks').hidden=true
  play(name);say(...lines[name])
@@ -58,7 +58,7 @@ addEventListener('pet',()=>act('Pet'))
  else if(i===4)snap()
  else act(a)
 }))
-for(const a of ['Paw','Jump','Down','Bow'])button('#tricks',a,()=>act(a))
+for(const a of ['Paw','Jump','Down','Bow','Walk'])button('#tricks',a,()=>act(a))
 function snap(){
  const c=$('canvas'),out=document.createElement('canvas'),ctx=out.getContext('2d')
  out.width=c.width;out.height=c.height

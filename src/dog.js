@@ -1,0 +1,193 @@
+import * as T from 'three'
+import {MeshSurfaceSampler} from 'three/addons/math/MeshSurfaceSampler.js'
+
+const V=T.Vector3, {sin,cos,PI}=Math
+const clamp=T.MathUtils.clamp, ease=x=>T.MathUtils.smoothstep(x,0,1)
+const gold=0xeab36e, cream=0xffdda3, honey=0xc5894c, dark=0x20161a
+function group(parent,x=0,y=0,z=0){
+ const g=new T.Group()
+ parent.add(g);g.position.set(x,y,z);return g
+}
+function solid(parent,geo,color,shine=8){
+ const mat=new T.MeshPhongMaterial({color,shininess:shine,specular:shine>20?0x555555:0x090807})
+ const obj=new T.Mesh(geo,mat)
+ obj.receiveShadow=true;obj.castShadow=true;parent.add(obj);return obj
+}
+function oval(parent,col,x,y,z,w,h,d,shine,shape){
+ const segments=w<.04?14:28
+ const geo=new T.SphereGeometry(1,segments,segments*.5),p=geo.attributes.position
+ for(let i=0;i<p.count;i++){
+ const v=new V().fromBufferAttribute(p,i)
+ if(shape)shape(v)
+ p.setXYZ(i,v.x*w,v.y*h,v.z*d)
+ }
+ geo.computeVertexNormals()
+ const obj=solid(parent,geo,col,shine);obj.position.set(x,y,z)
+ return obj
+}
+// Each tapered lock follows the surface tangent, with darker roots and sunlit tips.
+let seed=781
+const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
+const hairMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide})
+// A tuft has one outward normal, including when seen across its thin edge.
+hairMaterial.onBeforeCompile=shader=>{
+ shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
+}
+function coat(obj,count,len,comb=[0,-1,-.4],width=.003){
+ const sampler=new MeshSurfaceSampler(obj).setRandomGenerator(rand).build()
+ const pos=[],norm=[],rgb=[],v=new V(),n=new V(),dir=new V(),axis=new V(),tip=new V()
+ for(let i=0;i<count;i++){
+ sampler.sample(v,n)
+ const length=len*(.48+.8*rand()),b=width*(.45+rand())
+ dir.set(...comb)
+ dir.addScaledVector(n,-dir.dot(n)+.38+.34*rand())
+ dir.x+=.36*(rand()-.5)+.13*sin(v.y*88+v.z*43)
+ dir.z+=.34*(rand()-.5)
+ dir.normalize()
+ axis.crossVectors(n,dir).normalize().multiplyScalar(b)
+ tip.copy(v).addScaledVector(dir,length)
+ const c=obj.material.color.clone().multiplyScalar(.7+.54*rand())
+ for(const k of [-1,1,0]){
+ const point=k?v:tip
+ pos.push(point.x+axis.x*k,point.y+axis.y*k,point.z+axis.z*k)
+ norm.push(n.x,n.y,n.z)
+ const shade=k?.79:1.44
+ rgb.push(c.r*shade,c.g*shade,c.b*shade)
+ }
+ }
+ const geo=new T.BufferGeometry()
+ for(const [name,data] of [['position',pos],['normal',norm],['color',rgb]])geo.setAttribute(name,new T.Float32BufferAttribute(data,3))
+ // Keep both faces lit as outward-facing hairs.
+ geo.setIndex(Array.from({length:count*3},(_,i)=>i%3===0?i:i%3===1?i+1:i-1))
+ const fur=new T.Mesh(geo,hairMaterial);fur.receiveShadow=true;obj.add(fur)
+ return obj
+}
+function link(parent,col,r,length,taper,hairs){
+ const g=group(parent)
+ coat(oval(g,col,0,-length*.47,0,r,length*.64,r*1.06,5,v=>{
+ const f=1+taper*v.y;v.x*=f;v.z*=f
+ }),hairs,r*.24,[0,-1,0],.0026)
+ return g
+}
+export function createDog(world){
+ const root=group(world),body=group(root)
+ world.add(new T.HemisphereLight(0xfff7e8,0xd5c2b4,1.48))
+ for(const [x,y,z,p,c] of [[-4,5,4,1.75,0xfff3db],[3,3,-4,2.55,0xffdfaa],[4,1,4,.61,0xdfeeff]]){
+ const lamp=new T.DirectionalLight(c,p);lamp.position.set(x,y,z);world.add(lamp)
+ if(x<0){
+ lamp.castShadow=true
+ lamp.target.position.set(0,0,-1.28);world.add(lamp.target)
+ Object.assign(lamp.shadow.camera,{top:.78,bottom:-.78,left:-.88,right:.88,near:4,far:11})
+ lamp.shadow.camera.updateProjectionMatrix()
+ lamp.shadow.mapSize.set(768,768)
+ lamp.shadow.normalBias=.004;lamp.shadow.bias=-.0004
+ }
+ }
+ coat(oval(body,gold,0,0,0,.177,.198,.452,4,v=>{
+ const f=1-.15*Math.exp(-((v.z+.27)**2)/.1)
+ v.x*=f;v.y=v.y*f+.12*(1-f)*6
+ }),11500,.038,[0,-.52,-1],.004)
+ coat(oval(body,cream,0,.014,.243,.174,.226,.183),5500,.05,[0,-1,.02],.004)
+ const neck=group(body,0,.083,.22)
+ coat(oval(neck,gold,0,.086,.044,.164,.211,.159),4200,.03)
+ const collar=solid(neck,new T.TorusGeometry(.169,.022,14,64),0x13665b)
+ collar.rotation.x=1.1;collar.position.set(0,.056,.04)
+ oval(neck,0xe6ae4c,0,-.056,.202,.032,.037,.01,50)
+ const head=group(neck,0,.247,.12)
+ coat(oval(head,gold,0,0,0,.19,.18,.19,5,v=>{
+ v.x*=1-.12*v.y;v.y-=.08*v.z*v.z
+ }),9200,.021,[0,-.55,-1],.0026)
+ const ears=[],eyes=[]
+ for(const s of [-1,1]){
+ const ear=group(head,s*.15,.087,-.02)
+ ears.push(ear)
+ coat(oval(ear,honey,s*.044,-.112,.008,.052,.153,.102,5,v=>{
+ v.x+=s*(.18*v.y-.34*v.y*v.y);v.z+=.26*v.y*v.y;v.z*=1+.18*v.y
+ }),4100,.038,[0,-1,-.12],.0026)
+ const eye=group(head,s*.082,.014,.159)
+ eyes.push(eye);eye.rotation.y=s*.32;eye.rotation.z=s*.12
+ oval(eye,0x522f20,0,0,0,.042,.034,.018)
+ oval(eye,0x1e1310,0,0,.006,.037,.029,.019,65)
+ oval(eye,0x66351b,-s*.003,-.001,.014,.027,.026,.014,50)
+ oval(eye,0x110e0e,-s*.004,.002,.02,.022,.022,.012,85)
+ oval(eye,0xffffff,-.009,.012,.032,.006,.006,.003,40)
+ oval(eye,0xffedd8,.012,-.007,.031,.0025,.0025,.002)
+ coat(oval(head,0xf2c68e,s*.089,.062,.136,.052,.02,.026),440,.011,[s,-.1,-.4],.0017)
+ }
+ // Muzzle, black lip line, nose leather, lower jaw and tongue
+ oval(head,dark,0,-.103,.175,.101,.042,.092)
+ coat(oval(head,0xf5c78a,0,-.038,.182,.092,.065,.105),2100,.011,[0,-.4,-1],.002)
+ for(const s of [-1,1]){
+ coat(oval(head,cream,s*.043,-.068,.221,.065,.059,.077),1350,.009,[s,-1,0],.0016)
+ for(let i=0;i<5;i++)oval(head,0x9e6f49,s*(.041+.01*i),-.066-.009*(i%2),.298-.002*i*i,.002,.002,.002)
+ }
+ oval(head,0x251e20,0,-.024,.287,.063,.041,.037,32,v=>{v.x*=1+.32*v.y})
+ for(const s of [-1,1])oval(head,0x0b0808,s*.03,-.024,.316,.014,.009,.007)
+ const jaw=group(head,0,-.093,.108)
+ oval(jaw,cream,0,-.033,.085,.081,.032,.092)
+ oval(jaw,dark,0,-.014,.09,.084,.028,.096)
+ const tongue=group(jaw,0,.008,.138)
+ oval(tongue,0xe57885,0,-.004,.055,.043,.014,.076,17,v=>{v.y-=Math.max(0,v.z)**2*2.1})
+ oval(tongue,0xbd556b,0,.009,.04,.0018,.0015,.052)
+ const tail=[]
+ let bone=group(body,0,.092,-.35)
+ for(let i=0;i<7;i++){
+ bone=group(bone,0,0,i?-.069:0);tail.push(bone)
+ const r=.047-.0029*i
+ coat(oval(bone,i<4?gold:cream,0,-.009,-.039,r,r*1.3,.072),700,.055,[0,-.65,-1],.0036)
+ }
+ const legs=[]
+ for(const front of [true,false])for(const s of [-1,1]){
+ const upper=link(root,gold,front?.075:.095,.243,.3,2100)
+ const lower=link(root,front?0xf4c68d:gold,front?.05:.056,.217,.14,1600)
+ const paw=group(root)
+ coat(oval(paw,cream,0,.002,.015,.057,.044,.075),480,.012)
+ for(let i=-1;i<=1;i++){
+ oval(paw,cream,.031*i,-.009,.063-.01*i*i,.024,.033,.037)
+ oval(paw,0x765746,.031*i,-.021,.093-.01*i*i,.008,.009,.012)
+ }
+ oval(paw,0x503930,0,-.038,.009,.032,.006,.033)
+ legs.push({s,front,upper,lower,paw})
+ }
+ const mouth=group(head,0,-.143,.302)
+ function pose(t,a,u,run,jump,carry,yaw,look){
+ const active=name=>a===name?ease(u/.46)*ease((3-u)/.45):0
+ const down=active('Down'),bow=active('Bow'),wave=active('Paw'),pet=active('Pet')
+ const sniff=!a&&!run?ease((sin(t*.68)-.77)/.23):0
+ const phase=t*(a==="Walk"?8:13), bob=run*.025*Math.abs(sin(phase))+.005*sin(3*t)
+ const low=.24*down, angle=.43*bow-.16*wave
+ body.position.set(0,.498+bob-low-.115*bow-.042*wave,0)
+ body.rotation.x=angle
+ neck.rotation.x=sniff*.32-.54*bow-.1*down+.035*sin(phase)*run
+ head.rotation.order='YXZ'
+ head.rotation.y=-.88*sin(yaw)*(1-run)+.16*sin(t*1.56)+look
+ head.rotation.z=.079*sin(t*1.92)+pet*.22*sin(u*4)
+ head.rotation.x=-angle*.45+.095+.035*sin(3.1*t)+.22*pet+.12*run+.42*sniff
+ jaw.rotation.x=.29+.052*sin(t*10)+carry*.32
+ tongue.visible=carry<.3
+ tongue.rotation.x=.12+.078*sin(t*10)
+ ears.forEach((e,i)=>{e.rotation.z=(i?1:-1)*(.13+.07*sin(t*3)+jump*.6+run*.23*sin(phase))})
+ eyes.forEach(e=>e.scale.y=.86-.81*Math.max(0,1-Math.abs(t%4.2-2)/.11))
+ tail.forEach((b,i)=>{
+ b.rotation.y=(i?.115:.5)*sin(t*(pet?10:6)-i*.39)
+ b.rotation.x=i?.10*sin(t*3-i*.39):.21+.25*run+.17*sin(t*3)
+ })
+ for(const {s,front,upper,lower,paw} of legs){
+ const sign=front?1:-1,step=phase+((s===sign)?PI:0)+(a==="Walk"&&!front?PI*.5:0)
+ const high=front&&s===-1?wave:0
+ const hip=new V(s*.109,-.014,sign*.246).applyQuaternion(body.quaternion).add(body.position)
+ const foot=new V(s*.113,.044+run*.105*Math.max(0,-sin(step))+high*.42+jump*.17,
+ sign*.26+run*.14*cos(step)+high*.25+(front?.34*(down+bow):.17*down)+sign*.09*jump)
+ const delta=foot.clone().sub(hip),dist=delta.length()
+ const flex=Math.sqrt(Math.max(0,.229**2-(dist/2)**2))
+ const knee=hip.clone().lerp(foot,.51).addScaledVector(new V(0,-delta.z,delta.y).normalize(),sign*flex)
+ for(const [joint,start,end] of [[upper,hip,knee],[lower,knee,foot]]){
+ joint.position.copy(start)
+ joint.quaternion.setFromUnitVectors(new V(0,-1,0),end.clone().sub(start).normalize())
+ joint.scale.y=start.distanceTo(end)/(joint===upper?.243:.217)
+ }
+ paw.position.copy(foot);paw.rotation.x=-1.36*high+.4*jump
+ }
+ }
+ return {root,pose,mouth,legs,head}
+}
