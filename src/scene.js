@@ -1,3 +1,4 @@
+import {expression} from './voice.js'
 import {createDog} from './dog'
 import * as T from 'three'
 const canvas=document.querySelector('canvas'), bubble=document.querySelector('#bubble')
@@ -48,7 +49,7 @@ export function environment(index,ar){
 function resize(){
  w=innerWidth;h=innerHeight
  cam.aspect=w/h;cam.updateProjectionMatrix()
- renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.setSize(w,h,false)
+ renderer.setPixelRatio(Math.min(devicePixelRatio,1.6,Math.sqrt(1800000/(w*h))));renderer.setSize(w,h,false)
  size=Math.min(.405,w/h*.73)
  const ratio=place?2:1.777
  const width=Math.max(w/h+.38,ratio)
@@ -64,30 +65,64 @@ function resize(){
 addEventListener('resize',resize);resize()
 export function play(a){action=a;started=performance.now()/1000}
 export function moving(yaw=0){step=performance.now()+1250;turn=clamp(yaw,-1,1)}
-let drag
-canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY,goal];canvas.setPointerCapture(e.pointerId)}
-canvas.onpointermove=e=>{
- if(!drag)return
- if(!live)goal=drag[2]+(e.clientX-drag[0])*6/w
+let drag,scratch=0,rubUntil=0,sideOfRub=1,zone='head',lastStroke=0
+const ray=new T.Raycaster(),surfaces=[]
+dog.traverse(o=>{if(o.isMesh&&!o.material.vertexColors)surfaces.push(o)})
+function touch(e){
+ ray.setFromCamera({x:e.clientX/w*2-1,y:1-e.clientY/h*2},cam)
+ const hit=ray.intersectObjects(surfaces,false)[0]
+ if(!hit)return null
+ const point=dog.worldToLocal(hit.point.clone())
+ const part=head.getObjectById(hit.object.id)?'head':point.z>.14?'chest':'back'
+ return {part,sign:point.x>0?1:-1}
 }
+canvas.onpointerdown=e=>{
+ if(!e.isPrimary)return
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,goal,hit:touch(e),rubbing:false}
+ canvas.setPointerCapture(e.pointerId)
+}
+canvas.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ if(!drag.hit){
+  if(!live)goal=drag.goal+(e.clientX-drag.x)*6/w
+  return
+ }
+ if(Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<5)return
+ const now=performance.now()
+ if(now-lastStroke<35)return
+ const hit=touch(e)
+ if(!hit)return
+ lastStroke=now
+ zone=hit.part
+ if(!drag.rubbing||zone!==drag.hit.part||Math.abs(e.clientX-drag.x)>24)sideOfRub=hit.sign
+ drag.x=e.clientX;drag.y=e.clientY
+ drag.hit=hit
+ rubUntil=now+420
+ window.dispatchEvent(new CustomEvent('scratch',{detail:{first:!drag.rubbing,zone,x:drag.x,y:drag.y}}))
+ drag.rubbing=true
+}
+canvas.onpointercancel=()=>{drag=null;rubUntil=0}
 canvas.onpointerup=e=>{
- if(!drag)return
- if(Math.hypot(e.clientX-drag[0],e.clientY-drag[1])<10){
- if(live){side=clamp(e.clientX/w-.5,-.3,.3);anchor=clamp(e.clientY/h,.51,.84);step=performance.now()+1500}
- else window.dispatchEvent(new Event('pet'))
+ if(!drag||drag.id!==e.pointerId)return
+ if(!drag.rubbing&&Math.hypot(e.clientX-drag.x,e.clientY-drag.y)<10){
+ if(drag.hit)window.dispatchEvent(new Event('pet'))
+ else if(live){side=clamp(e.clientX/w-.5,-.3,.3);anchor=clamp(e.clientY/h,.51,.84);step=performance.now()+1500}
  }
  drag=null
 }
-
+// Interpolate the shortest turn regardless of how many times the user spun Milo.
+const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 let previousFrame=-100
 function animate(ms){
- if(ms-previousFrame<30 || document.querySelector('dialog').open)return
+ if(ms-previousFrame<15 || document.querySelector('dialog').open)return
+ const dt=clamp((ms-previousFrame)/1000,0,.12)
+ scratch+=((ms<rubUntil?1:0)-scratch)*(1-Math.exp(-dt*(ms<rubUntil?10:4)))
  previousFrame=ms
  const t=ms/1000,u=t-started
  if(u>({Walk:6,Fetch:5,Treat:2,Jump:1.35}[action]||3))action=''
- pan+=(goal-pan)*.17
+ pan+=(goal-pan)*(1-Math.exp(-dt*7))
  air.position.y=.04*Math.sin(t*.5);air.position.x=.12*Math.sin(t*.3)
- lead+=((live&&ms<step&&!action?1:0)-lead)*.085
+ lead+=((live&&ms<step&&!action&&scratch<.1?1:0)-lead)*(1-Math.exp(-dt*3))
  let x=0,z=1.09,lift=0,run=lead,yaw=pan,jump=0,carry=0
  const base=live?(.5-anchor)*1.24:-.29
  if(!live&&h<780)z+=Math.min(.24,(780-h)*.00065)
@@ -100,11 +135,13 @@ function animate(ms){
  const scale=size
  if(action==='Down'||action==='Bow')z+=.105*smooth(u/.4)*smooth((3-u)/.4)
  if(action==='Walk'){
- const f=smooth((u-.25)/5.5),theta=2*Math.PI*f,r=Math.min(.37,cam.aspect*.24)
+ const f=smooth((u-.36)/5.28),theta=2*Math.PI*f,r=Math.min(.37,cam.aspect*.31)
+ // Face the tangent even on the narrow ellipse of a portrait screen.
+ const tangent=Math.atan2(.30*Math.sin(theta),r*Math.cos(theta))+(theta>Math.PI?Math.PI*2:0)
  x-=r*Math.sin(theta);z+=.30*(1-Math.cos(theta))
- const start=smooth(u/.6),end=smooth((u-5.4)/.6),heading=pan%(Math.PI*2)
- run=.82*(start-end)
- yaw=(1-start)*heading+start*(-Math.PI/2-theta)+end*(heading+Math.PI/2)
+ const start=smooth(u/.6),end=smooth((u-5.4)/.6),heading=wrap(pan+Math.PI/2)-Math.PI/2
+ run=start-end
+ yaw=(1-start)*heading+start*(-Math.PI/2-tangent)+end*(heading+Math.PI/2)
  }
  if(action==='Fetch'){
  const out=smooth((u-.35)/1.8),back=smooth((u-2.55)/2)
@@ -112,7 +149,7 @@ function animate(ms){
  z+=f*.84;x+=f*dx
  run=smooth(u/.5)-smooth((u-4.15)/.5)
  const heading=Math.PI-Math.atan2(dx,.84)
- yaw=(pan%(Math.PI*2))*(1-smooth(u/.55))+heading*smooth(u/.55)-Math.PI*smooth((u-2.1)/.56)+(Math.PI-heading+pan%(Math.PI*2))*smooth((u-4.1)/.8)
+ yaw=heading+wrap(pan-heading)*(1-smooth(u/.55))-Math.PI*smooth((u-2.1)/.56)+wrap(pan-heading+Math.PI)*smooth((u-4.1)/.8)
  const p=Math.min(1,u/1.85)
  ball.position.set((dx+.085)*p,base+scale*.078+.34*Math.abs(Math.sin(p*Math.PI*2))*(1-p),-.58-(1.35+scale*.53+(live?.15:0))*p)
  ball.scale.setScalar(.078*scale)
@@ -124,8 +161,8 @@ function animate(ms){
  }
  dog.position.set(x,base+lift,-z)
  dog.scale.setScalar(scale);dog.rotation.y=yaw
- const relative=Math.atan2(Math.sin(yaw),Math.cos(yaw))
- pose(t,action,u,run,jump,carry,relative,0)
+ const relative=wrap(yaw)
+ pose(t,action,u,run,jump,carry,relative,0,{scratch,side:sideOfRub,zone,ar:live&&!action,...expression(t)})
  dog.updateMatrixWorld(true)
  const target=mouth.getWorldPosition(new T.Vector3())
  if(carry)ball.position.lerp(target,carry)

@@ -27,3 +27,21 @@ for(const trick of ['Paw','Jump','Walk','Down','Bow','Fetch','Pet','Treat']){
  }
 }
 console.log('Passed 720 animation samples with',hairs,'fur tufts')
+// A planted foot should not slide while the body advances.
+import {createGait} from './src/gait.js'
+import {Group} from 'three'
+const walk=createGait(legs),frame=new Group()
+let fixed=0,raised=0,last
+for(let i=0;i<180;i++){
+ frame.position.z=i*.025
+ const {tracks}=walk(i/30,frame,1)
+ const p=tracks[0].pos.clone().add(frame.position)
+ if(last&&p.y===0&&last.y===0){
+  assert(Math.abs(p.z-last.z)<1e-5)
+  fixed++
+ }
+ if(p.y>.045)raised++
+ last=p
+}
+assert(fixed>65&&raised>15)
+console.log('Validated foot contact and swing',fixed,raised)

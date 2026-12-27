@@ -1,3 +1,4 @@
+import {createGait} from './gait.js'
 import * as T from 'three'
 import {MeshSurfaceSampler} from 'three/addons/math/MeshSurfaceSampler.js'
 
@@ -149,45 +150,67 @@ export function createDog(world){
  oval(paw,0x503930,0,-.038,.009,.032,.006,.033)
  legs.push({s,front,upper,lower,paw})
  }
+ const gait=createGait(legs)
  const mouth=group(head,0,-.143,.302)
- function pose(t,a,u,run,jump,carry,yaw,look){
+ let tailPhase=0,lastTime=0,attention=0,nextLook=0,aim=0,blinkAt=2
+ function pose(t,a,u,run,jump,carry,yaw,look,state={}){
+ const {scratch=0,side=1,zone='head',bark=0,whine=0,speechOpen=0,ar=false}=state
+ const dt=clamp(t-lastTime,0,.12);lastTime=t
  const active=name=>a===name?ease(u/.46)*ease((3-u)/.45):0
  const down=active('Down'),bow=active('Bow'),wave=active('Paw'),pet=active('Pet')
- const sniff=!a&&!run?ease((sin(t*.68)-.77)/.23):0
- const phase=t*(a==="Walk"?8:13), bob=run*.025*Math.abs(sin(phase))+.005*sin(3*t)
- const low=.24*down, angle=.43*bow-.16*wave
- body.position.set(0,.498+bob-low-.115*bow-.042*wave,0)
- body.rotation.x=angle
- neck.rotation.x=sniff*.32-.54*bow-.1*down+.035*sin(phase)*run
+ const {tracks,phase,drive,trot}=gait(t,root,run,ar)
+ const idle=(1-run)*(1-scratch)*(a?0:1)
+ if(t>nextLook){aim=(rand()-.5)*.8;nextLook=t+1.1+rand()*3.8}
+ attention+=(aim-attention)*(1-Math.exp(-dt*6))
+ if(t>blinkAt+.16)blinkAt=t+1.7+rand()*4
+ const sniff=idle*ease((sin(t*.68+.28*sin(.93*t))-.73)/.27)
+ const breathe=sin(t*2.9+.4*sin(t*.74))
+ const wag=scratch+.63*pet+.48*bark+.55*run
+ tailPhase+=dt*(4.6+wag*5.4+1.3*sin(t*1.2))
+ const sway=drive*.018*sin(phase)+.01*idle*sin(t*1.47)
+ const bob=-drive*(.012+.018*trot)*cos(phase*2)+.005*breathe
+ const chin=zone==='chest'?scratch:0
+ const rub=scratch*side
+ const low=.24*down,angle=.43*bow-.16*wave+.04*sniff-.042*bark
+ body.position.set(sway+.03*rub,.498+bob-low-.115*bow-.042*wave-.024*drive-.018*scratch,.012*sniff+.015*bark)
+ body.rotation.set(angle+.027*drive*sin(phase*2),.046*drive*sin(phase+.8),-1.75*sway-.06*rub)
+ neck.rotation.x=sniff*.44-.54*bow-.1*down+.055*drive*sin(phase*2-.85)-.12*scratch-.15*bark-.07*whine
  head.rotation.order='YXZ'
- head.rotation.y=-.88*sin(yaw)*(1-run)+.16*sin(t*1.56)+look
- head.rotation.z=.079*sin(t*1.92)+pet*.22*sin(u*4)
- head.rotation.x=-angle*.45+.095+.035*sin(3.1*t)+.22*pet+.12*run+.42*sniff
- jaw.rotation.x=.29+.052*sin(t*10)+carry*.32
- tongue.visible=carry<.3
- tongue.rotation.x=.12+.078*sin(t*10)
- ears.forEach((e,i)=>{e.rotation.z=(i?1:-1)*(.13+.07*sin(t*3)+jump*.6+run*.23*sin(phase))})
- eyes.forEach(e=>e.scale.y=.86-.81*Math.max(0,1-Math.abs(t%4.2-2)/.11))
- tail.forEach((b,i)=>{
- b.rotation.y=(i?.115:.5)*sin(t*(pet?10:6)-i*.39)
- b.rotation.x=i?.10*sin(t*3-i*.39):.21+.25*run+.17*sin(t*3)
+ head.rotation.y=-.82*sin(yaw)*(1-run)+attention*idle+.06*sin(t*1.56)+look-.23*rub+.07*sin(phase)*drive
+ head.rotation.z=.04*sin(t*1.92)+pet*.17*sin(u*4)-rub*(.32+.035*sin(t*15))+.19*whine+.13*idle*sin(1.1*t)*sin(.64*t)
+ head.rotation.x=-angle*.45+.095+.028*breathe-.13*pet+.08*run+sniff*(.59+.045*sin(t*14))-.23*chin-.12*bark-.09*whine-.07*speechOpen
+ jaw.rotation.x=.26+.049*sin(t*10)+carry*.32+.43*bark-.17*whine+.32*speechOpen-.16*sniff-.09*scratch
+ tongue.visible=carry<.3&&bark<.21&&speechOpen<.15&&whine<.34&&sniff<.72
+ tongue.rotation.x=.12+.078*sin(t*10)+.1*drive*sin(phase*2)
+ ears.forEach((e,i)=>{
+  const s=i?1:-1
+  e.rotation.z=s*(.13+.06*sin(t*3+i)+jump*.6+drive*.18*sin(phase*2-.8)+.13*bark)+rub*.16
+  e.rotation.x=drive*(.24+.15*sin(phase*2-.5))+.17*whine+.075*scratch*sin(t*14+i)
  })
- for(const {s,front,upper,lower,paw} of legs){
- const sign=front?1:-1,step=phase+((s===sign)?PI:0)+(a==="Walk"&&!front?PI*.5:0)
- const high=front&&s===-1?wave:0
+ const blink=Math.max(0,1-Math.abs(t-blinkAt)/.13)
+ eyes.forEach(e=>e.scale.y=.86-.81*Math.max(blink,.92*scratch,.5*pet))
+ tail.forEach((b,i)=>{
+ const wave=tailPhase-i*.41
+ b.rotation.y=(i?.115:.5)*sin(wave)*(.68+.55*wag)
+ b.rotation.x=i?.088*sin(wave*.5):.16+.22*run+.15*sin(t*2.4)+.19*scratch-.19*whine
+ })
+ legs.forEach(({s,front,upper,lower,paw},i)=>{
+ const sign=front?1:-1,high=front&&s===-1?wave:0
  const hip=new V(s*.109,-.014,sign*.246).applyQuaternion(body.quaternion).add(body.position)
- const foot=new V(s*.113,.044+run*.105*Math.max(0,-sin(step))+high*.42+jump*.17,
- sign*.26+run*.14*cos(step)+high*.25+(front?.34*(down+bow):.17*down)+sign*.09*jump)
+ const foot=tracks[i].neutral.clone().lerp(tracks[i].pos,run)
+ const kick=!front&&s===side?scratch*(.5+.5*sin(t*18)):0
+ foot.y+=.044+high*.42+jump*.17+kick*.086
+ foot.z+=high*.25+(front?.34*(down+bow):.17*down)+sign*.09*jump+kick*.065
  const delta=foot.clone().sub(hip),dist=delta.length()
- const flex=Math.sqrt(Math.max(0,.229**2-(dist/2)**2))
+ const flex=Math.sqrt(Math.max(.0003,.232**2-(dist/2)**2))
  const knee=hip.clone().lerp(foot,.51).addScaledVector(new V(0,-delta.z,delta.y).normalize(),sign*flex)
  for(const [joint,start,end] of [[upper,hip,knee],[lower,knee,foot]]){
  joint.position.copy(start)
  joint.quaternion.setFromUnitVectors(new V(0,-1,0),end.clone().sub(start).normalize())
  joint.scale.y=start.distanceTo(end)/(joint===upper?.243:.217)
  }
- paw.position.copy(foot);paw.rotation.x=-1.36*high+.4*jump
+ paw.position.copy(foot);paw.rotation.x=-1.36*high+.4*jump+tracks[i].pos.y*2.5
+ })
  }
- }
- return {root,pose,mouth,legs,head}
+ return {root,pose,mouth,legs,head,body}
 }

@@ -1,9 +1,10 @@
+import {sounds,puppy,talk} from './voice.js'
 import '@fontsource/nunito/latin-800.css'
 import '@fontsource/nunito/latin-900.css'
 import './style.css'
-import {createIcons,MapPin,Settings,Scan,ChevronDown,X} from 'lucide'
+import {createIcons,MessageCircleMore,MapPin,Settings,Scan,ChevronDown,X} from 'lucide'
 import {environment,play,moving} from './scene'
-createIcons({icons:{MapPin,Settings,Scan,ChevronDown,X}})
+
 const $=q=>document.querySelector(q), modal=$('dialog'),section=$('section'),video=$('video')
 const locations=['Lakeside','Sunny Beach','Autumn Woods']
 let place=0,live=false,timer,photo,voice=localStorage.voice==='true'
@@ -13,7 +14,7 @@ function say(message,mood='Happy',icon=0){
  $('#mood').textContent=mood
  if(mood!=='Happy')timer=setTimeout(()=>say(live?'Right here!':'Let’s play!'),5200)
 }
-say('Let’s play!')
+say('Scratch my ears?')
 $('#bubble').hidden=localStorage.captions==='false'
 function show(title,body){
  section.innerHTML='<h2>'+title+'</h2>'+body
@@ -25,15 +26,17 @@ function button(parent,title,fn,css=''){
  const b=document.createElement('button');b.className=css;b.innerHTML=title;b.onclick=fn;$(parent).append(b);return b
 }
 $('#profile').onclick=()=>{
- show('Milo','<span class="portrait"></span><p style="text-align:center">Golden Retriever · '+$('#mood').textContent+'</p><p>Tap me for a pet, or choose Fetch to throw my favorite ball. Drag left or right to turn me around.</p>')
+ show('Milo','<span class="portrait"></span><p style="text-align:center">Golden Retriever · '+$('#mood').textContent+'</p><p>Rub my ears, chest or back with your finger. Drag the scenery to turn me around. Tap Talk to hear my thoughts. Find Bark and Whimper under Tricks.</p>')
  button('section','Give Milo a treat',()=>{modal.close();act('Treat')},'primary')
 }
 $('#settings').onclick=()=>{
- show('Settings','<label>Thought captions<input type="checkbox" id="captions"></label><label>Read thoughts aloud<input type="checkbox" id="voice"></label><p>Camera and motion are used only during AR Walk. Snapshots stay on this device.</p>')
+ show('Settings','<label>Puppy sounds<input type="checkbox" id="sounds"></label><label>Thought captions<input type="checkbox" id="captions"></label><label>Read thoughts aloud<input type="checkbox" id="voice"></label><p>Camera and motion are used only during AR Walk. Snapshots stay on this device.</p>')
+ $('#sounds').checked=sounds()
+ $('#sounds').onchange=e=>{if(sounds(e.target.checked))puppy('bark')}
  $('#captions').checked=!$('#bubble').hidden
  $('#captions').onchange=e=>{localStorage.captions=e.target.checked;$('#bubble').hidden=!e.target.checked}
  $('#voice').checked=voice;$('#voice').disabled=!window.speechSynthesis
- $('#voice').onchange=e=>{localStorage.voice=voice=e.target.checked;if(!voice)window.speechSynthesis.cancel()}
+ $('#voice').onchange=e=>{localStorage.voice=voice=e.target.checked;if(voice)talk('Hi! I’m Milo!');else window.speechSynthesis.cancel()}
 }
 $('#place').onclick=()=>{
  show('Choose a place','')
@@ -42,23 +45,65 @@ $('#place').onclick=()=>{
  b.style.backgroundImage='linear-gradient(90deg,#0007,transparent),url(./'+i+'.webp)'
  })
 }
-const lines={Walk:['Let’s go!','Exploring',3],Pet:['I love you!','Loved'],Fetch:['Watch me!','Playful',1],Treat:['Yum!','Delighted',2],Paw:['High five!','Proud',3],Jump:['Wheee!','Excited',null],Down:['So comfy!','Relaxed'],Bow:['Your turn!','Playful',1]}
+const lines={Walk:['Let’s go!','Exploring',3],Pet:['I love you!','Loved'],Fetch:['Watch me!','Playful',1],Treat:['Yum!','Delighted',2],Paw:['High five!','Proud',3],Jump:['Wheee!','Excited',null],Down:['So comfy!','Relaxed'],Bow:['Your turn!','Playful',1],Bark:['Woof woof!','Excited',3],Whimper:['Stay with me?','Hopeful',0]}
+const thoughts=['Hi! I’m Milo!','Can we play fetch?','Scratch my ears!','I love you!','Got any treats?','Let’s go for a walk!']
+let thought=0,lastHeart=-Infinity,lastSound=-Infinity,nextIdle=Infinity
+function resetIdle(){
+ nextIdle=performance.now()+18000+Math.random()*22000
+}
+addEventListener('pointerdown',resetIdle)
+addEventListener('visibilitychange',()=>{if(nextIdle!==Infinity)resetIdle()})
+function heartAt(x,y){
+ const heart=new Image();heart.src='./i0.webp'
+ heart.style='position:fixed;pointer-events:none;width:26px;opacity:0;left:'+(x-13)+'px;top:'+(y-18)+'px'
+ document.body.append(heart)
+ heart.animate([{opacity:1},{transform:'translate('+(Math.random()-.5)*95+'px,-105px) rotate(20deg)',opacity:0}],{duration:1000}).onfinish=()=>heart.remove()
+}
 function act(name){
+ resetIdle()
  $('#tricks').hidden=true
- play(name);say(...lines[name])
- if(voice&&window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(lines[name][0]))}
- if(name==='Pet')for(let i=0;i<6;i++){
- const heart=new Image();heart.src='./i0.webp';heart.style='position:fixed;pointer-events:none;width:32px;top:47%;left:48%;opacity:0';document.body.append(heart)
- heart.animate([{opacity:1},{transform:'translate('+(Math.random()-.5)*250+'px,-160px) rotate(25deg)',opacity:0}],{duration:1350,delay:i*110}).onfinish=()=>heart.remove()
+ if(name==='Talk'){
+  const message=thoughts[thought++%thoughts.length]
+  say(message,'Chatty',0)
+  if(!talk(message))puppy('bark')
+  return
  }
+ if(!['Whimper','Bark'].includes(name))play(name)
+ say(...lines[name])
+ if(name==='Bark'||name==='Whimper')puppy(name==='Bark'?'bark':'whine')
+ else if(!voice||!talk(lines[name][0]))puppy(['Jump','Fetch','Bow'].includes(name)?'bark':'pant')
+ if(name==='Pet')for(let i=0;i<4;i++)setTimeout(()=>heartAt(innerWidth*.5,innerHeight*.46),i*130)
 }
 addEventListener('pet',()=>act('Pet'))
-;['Pet','Fetch','Treat','Tricks','Snapshot'].forEach((a,i)=>button('nav','<img draggable="false" alt="" src="./i'+i+'.webp">'+a,()=>{
- if(i===3)$('#tricks').hidden=!$('#tricks').hidden
- else if(i===4)snap()
+addEventListener('scratch',({detail:{first,x,y,zone}})=>{
+ const now=performance.now()
+ resetIdle()
+ if(first||now-lastSound>3000){
+  say(({head:'Right there!',chest:'Chin rubs!',back:'That feels good!'})[zone],'Loved',0)
+  if(now-lastSound>1700){puppy('pant');lastSound=now}
+ }
+ if(now-lastHeart>220){heartAt(x,y);lastHeart=now}
+})
+let request=0
+setInterval(()=>{
+ if(performance.now()<nextIdle||document.hidden||modal.open||live)return
+ const i=request++%4
+ if(i===0){say('Scratch my ears?','Hopeful',0);puppy('whine')}
+ if(i===1){play('Bow');say('Play with me?','Playful',1);puppy('bark')}
+ if(i===2){play('Down');say('Ahh…','Relaxed',null);puppy('pant')}
+ if(i===3){play('Paw');say('High five?','Hopeful',3)}
+ resetIdle()
+},750)
+;['Pet','Fetch','Treat','Tricks','Talk','Snapshot'].forEach((a,i)=>{
+ const art=a==='Talk'?'<span class="talk-icon"><i data-lucide="message-circle-more"></i></span>':'<img draggable="false" alt="" src="./i'+(i===5?4:i)+'.webp">'
+ button('nav',art+a,()=>{
+ if(a==='Tricks')$('#tricks').hidden=!$('#tricks').hidden
+ else if(a==='Snapshot')snap()
  else act(a)
-}))
-for(const a of ['Paw','Jump','Down','Bow','Walk'])button('#tricks',a,()=>act(a))
+ })
+})
+createIcons({icons:{MapPin,Settings,Scan,ChevronDown,X,MessageCircleMore}})
+for(const a of ['Paw','Jump','Down','Bow','Walk','Bark','Whimper'])button('#tricks',a,()=>act(a))
 function snap(){
  const c=$('canvas'),out=document.createElement('canvas'),ctx=out.getContext('2d')
  out.width=c.width;out.height=c.height
