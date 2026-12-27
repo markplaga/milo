@@ -1,0 +1,127 @@
+import '@fontsource/nunito/latin-800.css'
+import '@fontsource/nunito/latin-900.css'
+import './style.css'
+import {createIcons,MapPin,Settings,Scan,ChevronDown,X} from 'lucide'
+import {environment,play,moving} from './scene'
+createIcons({icons:{MapPin,Settings,Scan,ChevronDown,X}})
+const $=q=>document.querySelector(q), modal=$('dialog'),section=$('section'),video=$('video')
+const locations=['Lakeside','Sunny Beach','Autumn Woods']
+let place=0,live=false,timer,photo,voice=localStorage.voice==='true'
+function say(message,mood='Happy',icon=0){
+ clearTimeout(timer)
+ $('#bubble').innerHTML=message+(icon!==null?' <img alt="" src="/i'+icon+'.webp">':'')
+ $('#mood').textContent=mood
+ if(mood!=='Happy')timer=setTimeout(()=>say(live?'Right here!':'Let’s play!'),5200)
+}
+say('Let’s play!')
+$('#bubble').hidden=localStorage.captions==='false'
+function show(title,body){
+ section.innerHTML='<h2>'+title+'</h2>'+body
+ modal.showModal()
+}
+$('.close').onclick=()=>modal.close()
+modal.onclick=e=>{if(e.target===modal)modal.close()}
+function button(parent,title,fn,css=''){
+ const b=document.createElement('button');b.className=css;b.innerHTML=title;b.onclick=fn;$(parent).append(b);return b
+}
+$('#profile').onclick=()=>{
+ show('Milo','<span class="portrait"></span><p style="text-align:center">Golden Retriever · '+$('#mood').textContent+'</p><p>Tap me for a pet, or choose Fetch to throw my favorite ball. Drag across the landscape to look around.</p>')
+ button('section','Give Milo a treat',()=>{modal.close();act('Treat')},'primary')
+}
+$('#settings').onclick=()=>{
+ show('Settings','<label>Thought captions<input type="checkbox" id="captions"></label><label>Read thoughts aloud<input type="checkbox" id="voice"></label><p>Camera and motion are used only during AR Walk. Snapshots stay on this device.</p>')
+ $('#captions').checked=!$('#bubble').hidden
+ $('#captions').onchange=e=>{localStorage.captions=e.target.checked;$('#bubble').hidden=!e.target.checked}
+ $('#voice').checked=voice;$('#voice').disabled=!window.speechSynthesis
+ $('#voice').onchange=e=>{localStorage.voice=voice=e.target.checked;if(!voice)window.speechSynthesis.cancel()}
+}
+$('#place').onclick=()=>{
+ show('Choose a place','')
+ locations.forEach((name,i)=>{
+ const b=button('section',name+(!live&&place===i?' ✓':''),()=>{place=i;stopCamera();modal.close();say(['Let’s play!','Beach day!','I love leaves!'][i])},'location')
+ b.style.backgroundImage='linear-gradient(90deg,#0007,transparent),url(/'+i+'.webp)'
+ })
+}
+const lines={Pet:['I love you!','Loved'],Fetch:['Watch me!','Playful',1],Treat:['Yum!','Delighted',2],Paw:['High five!','Proud',3],Jump:['Wheee!','Excited',null],Down:['So comfy!','Relaxed'],Bow:['Your turn!','Playful',1]}
+function act(name){
+ $('#tricks').hidden=true
+ play(name);say(...lines[name])
+ if(voice&&window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(lines[name][0]))}
+ if(name==='Pet')for(let i=0;i<6;i++){
+ const heart=new Image();heart.src='/i0.webp';heart.style='position:fixed;pointer-events:none;width:32px;top:47%;left:48%;opacity:0';document.body.append(heart)
+ heart.animate([{opacity:1},{transform:'translate('+(Math.random()-.5)*250+'px,-160px) rotate(25deg)',opacity:0}],{duration:1350,delay:i*110}).onfinish=()=>heart.remove()
+ }
+}
+addEventListener('pet',()=>act('Pet'))
+;['Pet','Fetch','Treat','Tricks','Snapshot'].forEach((a,i)=>button('nav','<img draggable="false" alt="" src="/i'+i+'.webp">'+a,()=>{
+ if(i===3)$('#tricks').hidden=!$('#tricks').hidden
+ else if(i===4)snap()
+ else act(a)
+}))
+for(const a of ['Paw','Jump','Down','Bow'])button('#tricks',a,()=>act(a))
+function snap(){
+ const c=$('canvas'),out=document.createElement('canvas'),ctx=out.getContext('2d')
+ out.width=c.width;out.height=c.height
+ if(live&&video.videoWidth){
+ const s=Math.max(c.width/video.videoWidth,c.height/video.videoHeight)
+ const w=s*video.videoWidth,h=s*video.videoHeight
+ ctx.drawImage(video,(c.width-w)/2,(c.height-h)/2,w,h)
+ }
+ ctx.drawImage(c,0,0)
+ if(photo)URL.revokeObjectURL(photo)
+ out.toBlob(blob=>{
+ if(!blob)return show('Snapshot unavailable','Please try again.')
+ photo=URL.createObjectURL(blob)
+ show('Snapshot','<img alt="Milo snapshot" src="'+photo+'">')
+ const file=new File([blob],'Milo.jpg',{type:blob.type})
+ if(navigator.canShare?.({files:[file]})){
+ button('section','Share or save image',async()=>{try{await navigator.share({files:[file]})}catch(e){if(e.name!=='AbortError')download()}},'primary')
+ section.insertAdjacentHTML('beforeend','<p>On iPhone, choose Save Image in the share sheet to add it to Photos.</p>')
+ }
+ function download(){const a=document.createElement('a');a.href=photo;a.download='Milo.jpg';a.click()}
+ button('section','Download photo',download,'primary')
+ },'image/jpeg',.95)
+}
+let last=0,turn=0,hits=0
+function motion(e){
+ const a=e.acceleration||e.accelerationIncludingGravity
+ if(!a)return
+ const force=Math.abs(Math.hypot(a.x,a.y,a.z)-(e.acceleration?0:9.81))
+ turn=.85*turn+.15*(e.rotationRate?.beta||0)/45
+ const now=performance.now()
+ if(force>1.4&&now-last>265){
+ hits=now-last<1050?hits+1:1;last=now
+ if(hits>=2)moving(turn)
+ }
+}
+function stopCamera(){
+ live=false;removeEventListener('devicemotion',motion)
+ video.srcObject?.getTracks().forEach(t=>t.stop());video.srcObject=null
+ document.body.classList.remove('live')
+ $('#walk span').textContent='AR Walk';$('#place span').textContent=locations[place]
+ environment(place,false);play('');say('Let’s play!')
+}
+addEventListener('pagehide',stopCamera)
+$('#walk').onclick=()=>{
+ if(live)return stopCamera()
+ show('AR Walk','<p>Point the camera at a clear path. Milo trots ahead as you walk or tap the ground.</p><p>This camera overlay estimates steps and turns. It can’t detect obstacles. Stay aware of your surroundings.</p>')
+ button('section','Start walk',async e=>{
+ e.currentTarget.disabled=true
+ try{
+ const sensor=window.DeviceMotionEvent?.requestPermission?.().catch(()=> 'denied')
+ const stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'}},audio:false})
+ if(!modal.open){stream.getTracks().forEach(t=>t.stop());return}
+ video.srcObject=stream;await video.play()
+ const permission=await sensor
+ if(!modal.open)return stopCamera()
+ live=true;modal.close();document.body.classList.add('live')
+ environment(place,true);play('');$('#walk span').textContent='End walk';$('#place span').textContent='Camera'
+ if(permission!=='denied')addEventListener('devicemotion',motion)
+ say('Tap my path!','Ready',3)
+ stream.getVideoTracks()[0].onended=stopCamera
+ }catch{
+ stopCamera()
+ if(modal.open)show('Camera unavailable','<p>Open this page directly in Safari or Chrome over HTTPS. Allow camera access in your browser settings and try again.</p>')
+ }
+ },'primary')
+}

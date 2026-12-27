@@ -1,0 +1,47 @@
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{height:100dvh;margin:0;background:#80aaab;color:#25332f;font:800 16px Nunito,sans-serif;user-select:none;overflow:hidden}
+canvas,video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover;touch-action:none}
+video{visibility:hidden}body.live video{visibility:visible}
+header,.right,button,nav,small,#bubble,#tricks,label{display:flex;align-items:center}
+header{position:fixed;top:max(26px,env(safe-area-inset-top));left:3%;right:3%;justify-content:space-between;pointer-events:none}
+button,nav,#bubble,#tricks,dialog{border:none;background:#fffdf7f5;color:inherit;border-radius:44px;box-shadow:0 4px 20px #19211224,inset 0 1px 2px white;backdrop-filter:blur(18px)}
+button{cursor:pointer;font:inherit;justify-content:center;gap:9px;height:50px;padding:0 20px;pointer-events:auto;transition:.18s}
+button:hover{background:white;transform:translateY(-2px)}button:active{scale:.95}
+svg{width:22px;height:22px;stroke-width:2.3}
+#profile{height:70px;padding:7px 23px 7px 7px;text-align:left;gap:13px}
+.portrait{display:block;width:56px;height:56px;border-radius:50%;background:#ffe3a2 url(/sit.webp) 32% 2% /190% auto;box-shadow:inset 0 0 0 2px white}
+b{font-size:22px;line-height:1.12;font-weight:900}small{font-size:14px;gap:6px;color:#50645c}
+small i{width:9px;height:9px;background:#4cc57e;border-radius:50%}
+#place,nav,#tricks{position:fixed;left:50%;transform:translateX(-50%)}
+#place svg:first-child{color:#33816a;width:20px}#place svg:last-child{width:17px;margin-left:4px}
+.right{gap:12px}#settings,.close{width:50px;padding:0}#walk,.primary{background:#226954;color:white;box-shadow:0 4px 16px #172e2540}
+#walk:hover,.primary:hover{background:#18513d}
+nav,#tricks{bottom:max(32px,env(safe-area-inset-bottom));padding:9px 14px;border-radius:34px}
+nav button,#tricks button,.close{background:transparent;box-shadow:none;backdrop-filter:none}
+nav button{flex-direction:column;width:104px;height:84px;gap:4px;font-size:15px;padding:0;border-radius:24px}
+nav img{width:46px;height:44px;object-fit:contain;filter:drop-shadow(0 3px 2px #61352927)}
+nav button:hover,#tricks button:hover,.selected{background:#e1eee4}
+#bubble{position:fixed;padding:14px 22px;font-size:18px;gap:9px;pointer-events:none;white-space:nowrap;background:#fffdf8;transition:opacity .2s}
+#bubble:before,#bubble:after{content:'';position:absolute;bottom:-13px;left:19px;background:#fffdf8;width:14px;height:14px;border-radius:100%}
+#bubble:after{bottom:-24px;left:9px;width:8px;height:8px}
+#bubble img{width:22px}
+#tricks{bottom:max(150px,calc(env(safe-area-inset-bottom) + 115px));font-size:15px;padding:6px}
+[hidden]{display:none!important}
+dialog{border-radius:30px;padding:26px;width:min(400px,94vw);background:#fffdf8}
+dialog::backdrop{background:#13231e55;backdrop-filter:blur(5px)}
+.close{position:absolute;top:12px;right:12px}
+h2{margin:0 0 20px}p{font-weight:700;line-height:1.5}
+section button,label{width:100%;margin:10px auto 0;background:#edf1ea;box-shadow:none}
+label{padding:14px;border-radius:15px;justify-content:space-between}input{accent-color:#226954;width:21px;height:21px}
+.location{height:95px;border-radius:18px;color:white;background-position:center;background-size:cover;justify-content:start;font-size:20px;text-shadow:0 2px 4px #000}
+section img{width:100%;max-height:52vh;object-fit:contain;border-radius:16px;user-select:auto}
+section .portrait{width:118px;height:118px;margin:auto}
+@media(max-width:700px),(max-height:550px){
+header{top:max(14px,env(safe-area-inset-top))}#profile{height:52px;gap:7px;padding:5px 13px 5px 5px}.portrait{width:42px;height:42px}b{font-size:17px}small{font-size:11px}
+button{height:43px;font-size:14px;padding:0 13px;gap:6px}#settings{width:43px}.right{gap:7px}
+#place{top:max(80px,calc(env(safe-area-inset-top) + 64px));height:36px}#place svg{height:17px}
+nav{padding:6px;width:min(94%,460px);bottom:max(16px,env(safe-area-inset-bottom));border-radius:26px}
+nav button{width:20%;height:66px;font-size:12px}nav img{width:35px;height:34px}
+#bubble{font-size:15px;padding:11px 15px}#tricks{bottom:calc(max(16px,env(safe-area-inset-bottom)) + 90px);width:max-content}#tricks button{padding:0 2.7vw}
+}
+@media(max-height:550px){#place{top:18px}nav{bottom:5px}nav button{height:51px;gap:0}nav img{height:29px}#tricks{bottom:74px}}
