@@ -9,7 +9,7 @@ const locations=['Lakeside','Sunny Beach','Autumn Woods']
 let place=0,live=false,timer,photo,voice=localStorage.voice==='true'
 function say(message,mood='Happy',icon=0){
  clearTimeout(timer)
- $('#bubble').innerHTML=message+(icon!==null?' <img alt="" src="/i'+icon+'.webp">':'')
+ $('#bubble').innerHTML=message+(icon!==null?' <img alt="" src="./i'+icon+'.webp">':'')
  $('#mood').textContent=mood
  if(mood!=='Happy')timer=setTimeout(()=>say(live?'Right here!':'Let’s play!'),5200)
 }
@@ -39,7 +39,7 @@ $('#place').onclick=()=>{
  show('Choose a place','')
  locations.forEach((name,i)=>{
  const b=button('section',name+(!live&&place===i?' ✓':''),()=>{place=i;stopCamera();modal.close();say(['Let’s play!','Beach day!','I love leaves!'][i])},'location')
- b.style.backgroundImage='linear-gradient(90deg,#0007,transparent),url(/'+i+'.webp)'
+ b.style.backgroundImage='linear-gradient(90deg,#0007,transparent),url(./'+i+'.webp)'
  })
 }
 const lines={Pet:['I love you!','Loved'],Fetch:['Watch me!','Playful',1],Treat:['Yum!','Delighted',2],Paw:['High five!','Proud',3],Jump:['Wheee!','Excited',null],Down:['So comfy!','Relaxed'],Bow:['Your turn!','Playful',1]}
@@ -48,12 +48,12 @@ function act(name){
  play(name);say(...lines[name])
  if(voice&&window.speechSynthesis){speechSynthesis.cancel();speechSynthesis.speak(new SpeechSynthesisUtterance(lines[name][0]))}
  if(name==='Pet')for(let i=0;i<6;i++){
- const heart=new Image();heart.src='/i0.webp';heart.style='position:fixed;pointer-events:none;width:32px;top:47%;left:48%;opacity:0';document.body.append(heart)
+ const heart=new Image();heart.src='./i0.webp';heart.style='position:fixed;pointer-events:none;width:32px;top:47%;left:48%;opacity:0';document.body.append(heart)
  heart.animate([{opacity:1},{transform:'translate('+(Math.random()-.5)*250+'px,-160px) rotate(25deg)',opacity:0}],{duration:1350,delay:i*110}).onfinish=()=>heart.remove()
  }
 }
 addEventListener('pet',()=>act('Pet'))
-;['Pet','Fetch','Treat','Tricks','Snapshot'].forEach((a,i)=>button('nav','<img draggable="false" alt="" src="/i'+i+'.webp">'+a,()=>{
+;['Pet','Fetch','Treat','Tricks','Snapshot'].forEach((a,i)=>button('nav','<img draggable="false" alt="" src="./i'+i+'.webp">'+a,()=>{
  if(i===3)$('#tricks').hidden=!$('#tricks').hidden
  else if(i===4)snap()
  else act(a)

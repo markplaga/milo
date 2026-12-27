@@ -7,3 +7,7 @@ Choose a place at the top, drag to pan and tap to pet. Use the dock to play and 
 AR Walk uses the rear camera and estimates movement from device motion events. Tap the ground to guide Milo manually. End walk releases the camera. Keep an eye on your surroundings. This is a camera overlay without surface reconstruction, occlusion, or obstacle awareness. The dog is built from photographic poses and the scenery uses photographs projected onto 3D surfaces. Viewing angles are limited.
 
 On iPhone, open the HTTPS link directly in Safari. Grant camera and motion permissions. Choose Snapshot, Share or save image, then Save Image. If file sharing is unavailable, use Download photo or touch and hold the preview. No camera footage is uploaded.
+
+## Publishing
+
+GitHub Pages serves the root of main. Edit the app in src, run npm run pages, then commit the updated root index.html, assets and WebP images along with the source changes.

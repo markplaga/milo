@@ -4,7 +4,7 @@ const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:false,preserveDr
 const world=new T.Scene(),cam=new T.PerspectiveCamera(53.130102,1,.03,10)
 const loader=new T.TextureLoader(), textures={}
 for(const key of ['sit','jump','paw','bow','away','ball','down',0,1,2,'i0','i1','i2']){
- const map=loader.load('/'+key+'.webp')
+ const map=loader.load('./'+key+'.webp')
  map.colorSpace=T.SRGBColorSpace
  textures[key]=map
 }

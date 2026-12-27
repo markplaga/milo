@@ -6,7 +6,8 @@
   "scripts": {
     "test": "node test.mjs",
     "dev": "vite",
-    "build": "vite build"
+    "build": "vite build",
+    "pages": "npm run build && node publish.mjs"
   },
   "keywords": [],
   "author": "",
