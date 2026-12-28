@@ -3,7 +3,7 @@ import '@fontsource/nunito/latin-800.css'
 import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,MessageCircleMore,MapPin,Settings,Scan,ChevronDown,X} from 'lucide'
-import {environment,play,moving} from './scene'
+import {environment,play,moving,attention} from './scene'
 
 const $=q=>document.querySelector(q), modal=$('dialog'),section=$('section'),video=$('video')
 const locations=['Lakeside','Sunny Beach','Autumn Woods']
@@ -47,12 +47,8 @@ $('#place').onclick=()=>{
 }
 const lines={Walk:['Let’s go!','Exploring',3],Pet:['I love you!','Loved'],Fetch:['Watch me!','Playful',1],Treat:['Yum!','Delighted',2],Paw:['High five!','Proud',3],Jump:['Wheee!','Excited',null],Down:['So comfy!','Relaxed'],Bow:['Your turn!','Playful',1],Bark:['Woof woof!','Excited',3],Whimper:['Stay with me?','Hopeful',0]}
 const thoughts=['Hi! I’m Milo!','Can we play fetch?','Scratch my ears!','I love you!','Got any treats?','Let’s go for a walk!']
-let thought=0,lastHeart=-Infinity,lastSound=-Infinity,nextIdle=Infinity
-function resetIdle(){
- nextIdle=performance.now()+18000+Math.random()*22000
-}
-addEventListener('pointerdown',resetIdle)
-addEventListener('visibilitychange',()=>{if(nextIdle!==Infinity)resetIdle()})
+let thought=0,lastHeart=-Infinity,lastSound=-Infinity
+
 function heartAt(x,y){
  const heart=new Image();heart.src='./i0.webp'
  heart.style='position:fixed;pointer-events:none;width:26px;opacity:0;left:'+(x-13)+'px;top:'+(y-18)+'px'
@@ -60,7 +56,7 @@ function heartAt(x,y){
  heart.animate([{opacity:1},{transform:'translate('+(Math.random()-.5)*95+'px,-105px) rotate(20deg)',opacity:0}],{duration:1000}).onfinish=()=>heart.remove()
 }
 function act(name){
- resetIdle()
+ attention()
  $('#tricks').hidden=true
  if(name==='Talk'){
   const message=thoughts[thought++%thoughts.length]
@@ -77,23 +73,25 @@ function act(name){
 addEventListener('pet',()=>act('Pet'))
 addEventListener('scratch',({detail:{first,x,y,zone}})=>{
  const now=performance.now()
- resetIdle()
+ attention()
  if(first||now-lastSound>3000){
   say(({head:'Right there!',chest:'Chin rubs!',back:'That feels good!'})[zone],'Loved',0)
   if(now-lastSound>1700){puppy('pant');lastSound=now}
  }
  if(now-lastHeart>220){heartAt(x,y);lastHeart=now}
 })
-let request=0
-setInterval(()=>{
- if(performance.now()<nextIdle||document.hidden||modal.open||live)return
- const i=request++%4
- if(i===0){say('Scratch my ears?','Hopeful',0);puppy('whine')}
- if(i===1){play('Bow');say('Play with me?','Playful',1);puppy('bark')}
- if(i===2){play('Down');say('Ahh…','Relaxed',null);puppy('pant')}
- if(i===3){play('Paw');say('High five?','Hopeful',3)}
- resetIdle()
-},750)
+const activities={
+ Bow:['Play with me?','Playful',1],Walk:['Let’s explore!','Exploring',3],
+ Sniff:['What’s that smell?','Curious',null],Rest:['Nap time…','Resting',null],
+ Paw:['High five?','Hopeful',3]
+}
+addEventListener('activity',({detail:name})=>{
+ say(...activities[name])
+ if(name==='Rest'||name==='Walk')clearTimeout(timer)
+ if(name==='Paw')puppy('whine')
+ if(name==='Rest')puppy('pant')
+ if(name==='Bow'&&Math.random()<.35)puppy('bark')
+})
 ;['Pet','Fetch','Treat','Tricks','Talk','Snapshot'].forEach((a,i)=>{
  const art=a==='Talk'?'<span class="talk-icon"><i data-lucide="message-circle-more"></i></span>':'<img draggable="false" alt="" src="./i'+(i===5?4:i)+'.webp">'
  button('nav',art+a,()=>{

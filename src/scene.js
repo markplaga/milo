@@ -1,3 +1,4 @@
+import {behavior,createRoutine,duration} from './routine.js'
 import {expression} from './voice.js'
 import {createDog} from './dog'
 import * as T from 'three'
@@ -63,7 +64,16 @@ function resize(){
  }
 }
 addEventListener('resize',resize);resize()
-export function play(a){action=a;started=performance.now()/1000}
+const routine=createRoutine()
+let auto=false,rest=0,sleep=0,sniff=0
+export function play(a){
+ routine.interrupt()
+ auto=false;action=a;started=performance.now()/1000
+}
+export function attention(){
+ routine.interrupt()
+ if(auto&&action!=='Walk'&&action!=='Rest')play('')
+}
 export function moving(yaw=0){step=performance.now()+1250;turn=clamp(yaw,-1,1)}
 let drag,scratch=0,rubUntil=0,sideOfRub=1,zone='head',lastStroke=0
 const ray=new T.Raycaster(),surfaces=[]
@@ -114,12 +124,27 @@ canvas.onpointerup=e=>{
 const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a))
 let previousFrame=-100
 function animate(ms){
- if(ms-previousFrame<15 || document.querySelector('dialog').open)return
+ if(ms-previousFrame<15 || document.querySelector('dialog').open||document.hidden)return
  const dt=clamp((ms-previousFrame)/1000,0,.12)
  scratch+=((ms<rubUntil?1:0)-scratch)*(1-Math.exp(-dt*(ms<rubUntil?10:4)))
+ const lastTick=previousFrame
  previousFrame=ms
- const t=ms/1000,u=t-started
- if(u>({Walk:6,Fetch:5,Treat:2,Jump:1.35}[action]||3))action=''
+ const t=ms/1000
+ if(auto)started+=Math.max(0,(ms-lastTick)/1000-dt)
+ if(t-started>duration(action)){action='';auto=false}
+ if(!live&&!action&&!drag&&scratch<.1&&document.querySelector('#tricks').hidden){
+  const next=routine.next(dt)
+  if(next){
+   action=next;started=t;auto=true
+   window.dispatchEvent(new CustomEvent('activity',{detail:next}))
+  }
+ }
+ const u=Math.max(0,t-started)
+ const targetPose=behavior(action,u)
+ const blend=1-Math.exp(-dt*10)
+ rest+=(targetPose.rest-rest)*(1-Math.exp(-dt*6))
+ sleep+=(targetPose.sleep*(1-scratch)-sleep)*blend
+ sniff+=(targetPose.sniff-sniff)*blend
  pan+=(goal-pan)*(1-Math.exp(-dt*7))
  air.position.y=.04*Math.sin(t*.5);air.position.x=.12*Math.sin(t*.3)
  lead+=((live&&ms<step&&!action&&scratch<.1?1:0)-lead)*(1-Math.exp(-dt*3))
@@ -133,6 +158,7 @@ function animate(ms){
  yaw=lead*(Math.PI-turn*.42)
  }
  const scale=size
+ z+=.11*rest
  if(action==='Down'||action==='Bow')z+=.105*smooth(u/.4)*smooth((3-u)/.4)
  if(action==='Walk'){
  const f=smooth((u-.36)/5.28),theta=2*Math.PI*f,r=Math.min(.37,cam.aspect*.31)
@@ -159,10 +185,16 @@ function animate(ms){
  jump=Math.max(0,sinJump((u-.1)/1.13))
  lift=scale*.51*jump
  }
+ // Leave space for the tail on narrow screens, particularly in profile.
+ if(!live&&w<h){
+  const margin=.095*Math.sin(yaw)**2*(1-run)
+  z+=margin
+  x+=.085*scale*Math.sin(yaw)*(1-run)
+ }
  dog.position.set(x,base+lift,-z)
  dog.scale.setScalar(scale);dog.rotation.y=yaw
  const relative=wrap(yaw)
- pose(t,action,u,run,jump,carry,relative,0,{scratch,side:sideOfRub,zone,ar:live&&!action,...expression(t)})
+ pose(t,action,u,run,jump,carry,relative,sniff*.34*Math.sin(u*3),{rest,sleep,sniff,scratch,side:sideOfRub,zone,ar:live&&!action,...expression(t)})
  dog.updateMatrixWorld(true)
  const target=mouth.getWorldPosition(new T.Vector3())
  if(carry)ball.position.lerp(target,carry)
@@ -184,7 +216,7 @@ function animate(ms){
  const px=w*.5*(face.x+1),top=h*(.5-face.y*.5-.23*scale/z)
  bubble.style.left=clamp(px+scale*h*.20/z,10,w-bubble.offsetWidth-12)+'px'
  bubble.style.top=Math.max(65,top-(w<700?75:48))+'px'
- bubble.style.opacity=run>.3?0:1
+ bubble.style.opacity=run>.3||sleep>.6?0:1
  renderer.render(world,cam)
 }
 function sinJump(f){return f>0&&f<1?4*f*(1-f):0}

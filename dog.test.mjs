@@ -45,3 +45,28 @@ for(let i=0;i<180;i++){
 }
 assert(fixed>65&&raised>15)
 console.log('Validated foot contact and swing',fixed,raised)
+
+// No user input or audio permission should be required for play and rest.
+import {createRoutine,duration,behavior} from './src/routine.js'
+const automatic=createRoutine(()=>.5)
+const activities=[]
+for(let frame=0;frame<30*35;frame++){
+ const name=automatic.next(1/30)
+ if(!name)continue
+ activities.push(name)
+ frame+=30*duration(name)
+}
+assert.deepEqual(activities.slice(0,4),['Bow','Walk','Sniff','Rest'])
+for(const name of ['Rest','Sniff']){
+ const end=duration(name)
+ for(const t of [0,end])assert.deepEqual(behavior(name,t),{rest:0,sleep:0,sniff:0})
+}
+const model=createDog(new Scene())
+const neckAxis=new Vector3(0,1,0).applyQuaternion(model.collar.quaternion)
+assert(neckAxis.dot(model.head.position.clone().normalize())>.999)
+model.pose(1,'',1,0,0,0,0,0)
+const standing=model.head.getWorldPosition(new Vector3()).y
+model.pose(6,'Rest',6,0,0,0,0,0,behavior('Rest',6))
+const resting=model.head.getWorldPosition(new Vector3()).y
+assert(standing-resting>.5&&resting>.16)
+console.log('Checked automatic routine, collar alignment and sleeping posture')

@@ -17,3 +17,5 @@ GitHub Pages serves the root of main. Edit the app in src, run npm run pages, th
 Walk and Fetch adapt Milo’s steps to his speed and turns. Scratch him with short strokes while he stands still. Use Tricks for Bark or Whimper. Puppy sounds unlock on the first touch and can be muted in Settings. Talk uses the speech voice installed in your browser or operating system. Read thoughts aloud adds speech to the other actions. The three dog effects are generated sound clips.
 
 Run node dog.test.mjs to check the poses and planted foot positions without a browser.
+
+Milo starts playing on his own in the three virtual locations. His routine includes play bows, exploring, sniffing, offering a paw and resting with his head down. AR Walk leaves movement under your control.

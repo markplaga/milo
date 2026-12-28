@@ -91,9 +91,21 @@ export function createDog(world){
  coat(oval(body,cream,0,.014,.243,.174,.226,.183),5500,.05,[0,-1,.02],.004)
  const neck=group(body,0,.083,.22)
  coat(oval(neck,gold,0,.086,.044,.164,.211,.159),4200,.03)
- const collar=solid(neck,new T.TorusGeometry(.169,.022,14,64),0x13665b)
- collar.rotation.x=1.1;collar.position.set(0,.056,.04)
- oval(neck,0xe6ae4c,0,-.056,.202,.032,.037,.01,50)
+ // The neck points up and forward. Fit the band perpendicular to that axis,
+ // leaving room below the jaw for the tag when the head turns or dips.
+ const collar=group(neck,0,.086,.044)
+ collar.rotation.x=Math.atan2(.12,.247)
+ const strap=solid(collar,new T.CylinderGeometry(.177,.185,.047,64),0x116557)
+ strap.material.side=T.DoubleSide
+ for(const y of [-.022,.022]){
+  const trim=solid(collar,new T.TorusGeometry(y>0?.177:.185,.0035,8,64),0x08483e)
+  trim.rotation.x=PI/2;trim.position.y=y
+ }
+ const ring=solid(collar,new T.TorusGeometry(.014,.0038,10,24),0xf1bf6c,42)
+ ring.position.set(0,-.021,.198)
+ const tag=group(collar,0,-.032,.207)
+ oval(tag,0xeeb152,0,-.029,0,.033,.033,.006,48)
+ oval(tag,0xffce76,0,-.029,.004,.027,.027,.004,30)
  const head=group(neck,0,.247,.12)
  coat(oval(head,gold,0,0,0,.19,.18,.19,5,v=>{
  v.x*=1-.12*v.y;v.y-=.08*v.z*v.z
@@ -157,13 +169,14 @@ export function createDog(world){
  const {scratch=0,side=1,zone='head',bark=0,whine=0,speechOpen=0,ar=false}=state
  const dt=clamp(t-lastTime,0,.12);lastTime=t
  const active=name=>a===name?ease(u/.46)*ease((3-u)/.45):0
- const down=active('Down'),bow=active('Bow'),wave=active('Paw'),pet=active('Pet')
+ const rest=state.rest||0, sleep=state.sleep||0
+ const down=Math.max(rest,active('Down')),bow=active('Bow'),wave=active('Paw'),pet=active('Pet')
  const {tracks,phase,drive,trot}=gait(t,root,run,ar)
- const idle=(1-run)*(1-scratch)*(a?0:1)
+ const idle=(1-run)*(1-scratch)*(a?0:1)*(1-sleep)
  if(t>nextLook){aim=(rand()-.5)*.8;nextLook=t+1.1+rand()*3.8}
  attention+=(aim-attention)*(1-Math.exp(-dt*6))
  if(t>blinkAt+.16)blinkAt=t+1.7+rand()*4
- const sniff=idle*ease((sin(t*.68+.28*sin(.93*t))-.73)/.27)
+ const sniff=(state.sniff||0)+idle*(1-rest)*ease((sin(t*.68+.28*sin(.93*t))-.73)/.27)
  const breathe=sin(t*2.9+.4*sin(t*.74))
  const wag=scratch+.63*pet+.48*bark+.55*run
  tailPhase+=dt*(4.6+wag*5.4+1.3*sin(t*1.2))
@@ -171,16 +184,21 @@ export function createDog(world){
  const bob=-drive*(.012+.018*trot)*cos(phase*2)+.005*breathe
  const chin=zone==='chest'?scratch:0
  const rub=scratch*side
- const low=.24*down,angle=.43*bow-.16*wave+.04*sniff-.042*bark
+ const low=.274*down,angle=.43*bow-.16*wave+.04*sniff-.042*bark
  body.position.set(sway+.03*rub,.498+bob-low-.115*bow-.042*wave-.024*drive-.018*scratch,.012*sniff+.015*bark)
  body.rotation.set(angle+.027*drive*sin(phase*2),.046*drive*sin(phase+.8),-1.75*sway-.06*rub)
- neck.rotation.x=sniff*.44-.54*bow-.1*down+.055*drive*sin(phase*2-.85)-.12*scratch-.15*bark-.07*whine
+ tag.rotation.z=.14*sin(phase)*drive+.035*breathe
+ tag.rotation.x=-.18+.09*sin(phase*2)*drive
+ neck.rotation.x=sniff*.93-.54*bow-.1*down+1.42*sleep+.055*drive*sin(phase*2-.85)-.12*scratch-.15*bark-.07*whine
  head.rotation.order='YXZ'
  head.rotation.y=-.82*sin(yaw)*(1-run)+attention*idle+.06*sin(t*1.56)+look-.23*rub+.07*sin(phase)*drive
  head.rotation.z=.04*sin(t*1.92)+pet*.17*sin(u*4)-rub*(.32+.035*sin(t*15))+.19*whine+.13*idle*sin(1.1*t)*sin(.64*t)
- head.rotation.x=-angle*.45+.095+.028*breathe-.13*pet+.08*run+sniff*(.59+.045*sin(t*14))-.23*chin-.12*bark-.09*whine-.07*speechOpen
+ head.rotation.x=-1.28*sleep-angle*.45+.095+.028*breathe-.13*pet+.08*run+sniff*(.19+.045*sin(t*14))-.23*chin-.12*bark-.09*whine-.07*speechOpen
+ head.rotation.y*=1-.9*sleep-.78*sniff
+ head.rotation.z*=1-.8*sleep-.6*sniff
  jaw.rotation.x=.26+.049*sin(t*10)+carry*.32+.43*bark-.17*whine+.32*speechOpen-.16*sniff-.09*scratch
- tongue.visible=carry<.3&&bark<.21&&speechOpen<.15&&whine<.34&&sniff<.72
+ jaw.rotation.x*=1-.94*sleep
+ tongue.visible=sleep<.35&&carry<.3&&bark<.21&&speechOpen<.15&&whine<.34&&sniff<.72
  tongue.rotation.x=.12+.078*sin(t*10)+.1*drive*sin(phase*2)
  ears.forEach((e,i)=>{
   const s=i?1:-1
@@ -188,11 +206,11 @@ export function createDog(world){
   e.rotation.x=drive*(.24+.15*sin(phase*2-.5))+.17*whine+.075*scratch*sin(t*14+i)
  })
  const blink=Math.max(0,1-Math.abs(t-blinkAt)/.13)
- eyes.forEach(e=>e.scale.y=.86-.81*Math.max(blink,.92*scratch,.5*pet))
+ eyes.forEach(e=>e.scale.y=.86-.81*Math.max(sleep,blink,.92*scratch,.5*pet))
  tail.forEach((b,i)=>{
  const wave=tailPhase-i*.41
- b.rotation.y=(i?.115:.5)*sin(wave)*(.68+.55*wag)
- b.rotation.x=i?.088*sin(wave*.5):.16+.22*run+.15*sin(t*2.4)+.19*scratch-.19*whine
+ b.rotation.y=(i?.115:.5)*sin(wave)*(.68+.55*wag)*(1-.83*sleep)
+ b.rotation.x=i?.088*sin(wave*.5):.16+.22*run+.15*sin(t*2.4)+.19*scratch-.19*whine-.52*down
  })
  legs.forEach(({s,front,upper,lower,paw},i)=>{
  const sign=front?1:-1,high=front&&s===-1?wave:0
@@ -204,6 +222,8 @@ export function createDog(world){
  const delta=foot.clone().sub(hip),dist=delta.length()
  const flex=Math.sqrt(Math.max(.0003,.232**2-(dist/2)**2))
  const knee=hip.clone().lerp(foot,.51).addScaledVector(new V(0,-delta.z,delta.y).normalize(),sign*flex)
+ knee.y=Math.max(.058,knee.y)
+ knee.x+=s*down*(front?.03:.067)
  for(const [joint,start,end] of [[upper,hip,knee],[lower,knee,foot]]){
  joint.position.copy(start)
  joint.quaternion.setFromUnitVectors(new V(0,-1,0),end.clone().sub(start).normalize())
@@ -212,5 +232,5 @@ export function createDog(world){
  paw.position.copy(foot);paw.rotation.x=-1.36*high+.4*jump+tracks[i].pos.y*2.5
  })
  }
- return {root,pose,mouth,legs,head,body}
+ return {root,pose,mouth,legs,head,body,collar}
 }
