@@ -70,3 +70,15 @@ model.pose(6,'Rest',6,0,0,0,0,0,behavior('Rest',6))
 const resting=model.head.getWorldPosition(new Vector3()).y
 assert(standing-resting>.5&&resting>.16)
 console.log('Checked automatic routine, collar alignment and sleeping posture')
+
+import {aim} from './src/fetch.js'
+const flick=(x,y)=>aim(x,y,390,670)
+assert(flick(90,-100).angle>0&&flick(-90,-100).angle<0)
+assert(flick(0,-230).force>flick(0,-60).force)
+let prevAngle=.4
+for(let i=0;i<30;i++){
+ const next=aim(0,0,390,670,prevAngle)
+ assert(next.angle*prevAngle<0)
+ prevAngle=next.angle
+}
+console.log('Validated flick direction, range and alternating tap throws')

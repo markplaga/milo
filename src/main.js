@@ -3,10 +3,10 @@ import '@fontsource/nunito/latin-800.css'
 import '@fontsource/nunito/latin-900.css'
 import './style.css'
 import {createIcons,MessageCircleMore,MapPin,Settings,Scan,ChevronDown,X} from 'lucide'
-import {environment,play,moving,attention} from './scene'
+import {environment,play,moving,attention,toggleFetch} from './scene'
 
 const $=q=>document.querySelector(q), modal=$('dialog'),section=$('section'),video=$('video')
-const locations=['Lakeside','Sunny Beach','Autumn Woods']
+const locations=['Lakeside','Sunny Beach','Autumn Park','Alpine Meadow']
 let place=0,live=false,timer,photo,voice=localStorage.voice==='true'
 function say(message,mood='Happy',icon=0){
  clearTimeout(timer)
@@ -26,7 +26,7 @@ function button(parent,title,fn,css=''){
  const b=document.createElement('button');b.className=css;b.innerHTML=title;b.onclick=fn;$(parent).append(b);return b
 }
 $('#profile').onclick=()=>{
- show('Milo','<span class="portrait"></span><p style="text-align:center">Golden Retriever · '+$('#mood').textContent+'</p><p>Rub my ears, chest or back with your finger. Drag the scenery to turn me around. Tap Talk to hear my thoughts. Find Bark and Whimper under Tricks.</p>')
+ show('Milo','<span class="portrait"></span><p style="text-align:center">Golden Retriever · '+$('#mood').textContent+'</p><p>Rub my ears, chest or back with your finger. Drag the scenery to look around me. Pinch or scroll to zoom. Tap Talk to hear my thoughts. Turn on Fetch, then tap the ball or flick it to aim. When I bring it back, throw it again! Tap End fetch when you’re finished.</p>')
  button('section','Give Milo a treat',()=>{modal.close();act('Treat')},'primary')
 }
 $('#settings').onclick=()=>{
@@ -41,7 +41,7 @@ $('#settings').onclick=()=>{
 $('#place').onclick=()=>{
  show('Choose a place','')
  locations.forEach((name,i)=>{
- const b=button('section',name+(!live&&place===i?' ✓':''),()=>{place=i;stopCamera();modal.close();say(['Let’s play!','Beach day!','I love leaves!'][i])},'location')
+ const b=button('section',name+(!live&&place===i?' ✓':''),()=>{place=i;stopCamera();modal.close();say(['Let’s play!','Beach day!','I love leaves!','Fresh air!'][i])},'location')
  b.style.backgroundImage='linear-gradient(90deg,#0007,transparent),url(./'+i+'.webp)'
  })
 }
@@ -58,6 +58,7 @@ function heartAt(x,y){
 function act(name){
  attention()
  $('#tricks').hidden=true
+ if(name==='Fetch')return toggleFetch()
  if(name==='Talk'){
   const message=thoughts[thought++%thoughts.length]
   say(message,'Chatty',0)
@@ -94,11 +95,23 @@ addEventListener('activity',({detail:name})=>{
 })
 ;['Pet','Fetch','Treat','Tricks','Talk','Snapshot'].forEach((a,i)=>{
  const art=a==='Talk'?'<span class="talk-icon"><i data-lucide="message-circle-more"></i></span>':'<img draggable="false" alt="" src="./i'+(i===5?4:i)+'.webp">'
- button('nav',art+a,()=>{
+ const control=button('nav',art+'<span>'+a+'</span>',()=>{
  if(a==='Tricks')$('#tricks').hidden=!$('#tricks').hidden
  else if(a==='Snapshot')snap()
  else act(a)
  })
+ if(a==='Fetch'){
+  control.setAttribute('aria-pressed','false')
+  addEventListener('fetchmode',({detail})=>{
+   const on=detail!=='off'
+   control.setAttribute('aria-pressed',String(on))
+   control.classList.toggle('selected',on)
+   control.lastElementChild.textContent=on?'End fetch':'Fetch'
+   if(detail==='chase'){say('On it!','Chasing',1);puppy('bark')}
+   if(detail==='ready'){say('Tap or flick it!','Ready',1);clearTimeout(timer)}
+   if(!on)say('Good game!')
+  })
+ }
 })
 createIcons({icons:{MapPin,Settings,Scan,ChevronDown,X,MessageCircleMore}})
 for(const a of ['Paw','Jump','Down','Bow','Walk','Bark','Whimper'])button('#tricks',a,()=>act(a))

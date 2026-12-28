@@ -4,7 +4,7 @@ import {MeshSurfaceSampler} from 'three/addons/math/MeshSurfaceSampler.js'
 
 const V=T.Vector3, {sin,cos,PI}=Math
 const clamp=T.MathUtils.clamp, ease=x=>T.MathUtils.smoothstep(x,0,1)
-const gold=0xeab36e, cream=0xffdda3, honey=0xc5894c, dark=0x20161a
+const gold=0xe4a65c, cream=0xffda99, honey=0xbb7839, dark=0x20161a
 function group(parent,x=0,y=0,z=0){
  const g=new T.Group()
  parent.add(g);g.position.set(x,y,z);return g
@@ -34,7 +34,16 @@ const hairMaterial=new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSid
 hairMaterial.onBeforeCompile=shader=>{
  shader.fragmentShader=shader.fragmentShader.replace('#include <normal_fragment_begin>',T.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', ''))
 }
-function coat(obj,count,len,comb=[0,-1,-.4],width=.003){
+function coat(obj,count,len,comb=[0,-1,-.4],width=.003,tone=null){
+ if(tone){
+  const p=obj.geometry.attributes.position,colors=[],q=new V()
+  for(let i=0;i<p.count;i++){
+   const color=tone(q.fromBufferAttribute(p,i))
+   colors.push(color.r,color.g,color.b)
+  }
+  obj.geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
+  obj.material.vertexColors=true
+ }
  const sampler=new MeshSurfaceSampler(obj).setRandomGenerator(rand).build()
  const pos=[],norm=[],rgb=[],v=new V(),n=new V(),dir=new V(),axis=new V(),tip=new V()
  for(let i=0;i<count;i++){
@@ -47,7 +56,8 @@ function coat(obj,count,len,comb=[0,-1,-.4],width=.003){
  dir.normalize()
  axis.crossVectors(n,dir).normalize().multiplyScalar(b)
  tip.copy(v).addScaledVector(dir,length)
- const c=obj.material.color.clone().multiplyScalar(.7+.54*rand())
+ const c=obj.material.color.clone().multiplyScalar(.60+.78*rand())
+ if(tone)c.multiply(tone(v))
  for(const k of [-1,1,0]){
  const point=k?v:tip
  pos.push(point.x+axis.x*k,point.y+axis.y*k,point.z+axis.z*k)
@@ -60,7 +70,7 @@ function coat(obj,count,len,comb=[0,-1,-.4],width=.003){
  for(const [name,data] of [['position',pos],['normal',norm],['color',rgb]])geo.setAttribute(name,new T.Float32BufferAttribute(data,3))
  // Keep both faces lit as outward-facing hairs.
  geo.setIndex(Array.from({length:count*3},(_,i)=>i%3===0?i:i%3===1?i+1:i-1))
- const fur=new T.Mesh(geo,hairMaterial);fur.receiveShadow=true;obj.add(fur)
+ const fur=new T.Mesh(geo,hairMaterial);fur.userData.fur=true;fur.receiveShadow=true;obj.add(fur)
  return obj
 }
 function link(parent,col,r,length,taper,hairs){
@@ -72,9 +82,10 @@ function link(parent,col,r,length,taper,hairs){
 }
 export function createDog(world){
  const root=group(world),body=group(root)
- world.add(new T.HemisphereLight(0xfff7e8,0xd5c2b4,1.48))
+ const lights={hemi:new T.HemisphereLight(0xe4efff,0xd5c2b4,1.48)};world.add(lights.hemi)
  for(const [x,y,z,p,c] of [[-4,5,4,1.75,0xfff3db],[3,3,-4,2.55,0xffdfaa],[4,1,4,.61,0xdfeeff]]){
  const lamp=new T.DirectionalLight(c,p);lamp.position.set(x,y,z);world.add(lamp)
+ lights[x<0?"sun":x===3?"rim":"fill"]=lamp
  if(x<0){
  lamp.castShadow=true
  lamp.target.position.set(0,0,-1.28);world.add(lamp.target)
@@ -87,7 +98,10 @@ export function createDog(world){
  coat(oval(body,gold,0,0,0,.177,.198,.452,4,v=>{
  const f=1-.15*Math.exp(-((v.z+.27)**2)/.1)
  v.x*=f;v.y=v.y*f+.12*(1-f)*6
- }),11500,.038,[0,-.52,-1],.004)
+ }),13500,.044,[0,-.52,-1],.0037,v=>{
+  const back=ease((v.y+.045)/.22)
+  return new T.Color(1.1-.2*back,1.12-.36*back,1.2-.56*back)
+ })
  coat(oval(body,cream,0,.014,.243,.174,.226,.183),5500,.05,[0,-1,.02],.004)
  const neck=group(body,0,.083,.22)
  coat(oval(neck,gold,0,.086,.044,.164,.211,.159),4200,.03)
@@ -107,40 +121,46 @@ export function createDog(world){
  oval(tag,0xeeb152,0,-.029,0,.033,.033,.006,48)
  oval(tag,0xffce76,0,-.029,.004,.027,.027,.004,30)
  const head=group(neck,0,.247,.12)
- coat(oval(head,gold,0,0,0,.19,.18,.19,5,v=>{
- v.x*=1-.12*v.y;v.y-=.08*v.z*v.z
- }),9200,.021,[0,-.55,-1],.0026)
+ coat(oval(head,gold,0,0,0,.181,.173,.196,5,v=>{
+ v.x*=1-.06*v.y-.08*Math.max(0,-v.y)
+ v.y-=.07*v.z*v.z
+ v.z-=.085*Math.exp(-((Math.abs(v.x)-.44)**2+v.y*v.y)/.052)*Math.max(0,v.z)
+ }),12400,.018,[0,-.45,-1],.002,v=>{
+  const socket=Math.exp(-(((Math.abs(v.x)-.078)/.049)**2+((v.y-.013)/.038)**2))*ease(v.z/.13)
+  const bridge=Math.exp(-((v.x/.042)**2))*ease(v.z/.17)
+  return new T.Color(1+bridge*.19,1+bridge*.25,1+bridge*.3).multiplyScalar(1-socket*.82)
+ })
  const ears=[],eyes=[]
  for(const s of [-1,1]){
- const ear=group(head,s*.15,.087,-.02)
+ const ear=group(head,s*.144,.094,-.028)
  ears.push(ear)
- coat(oval(ear,honey,s*.044,-.112,.008,.052,.153,.102,5,v=>{
- v.x+=s*(.18*v.y-.34*v.y*v.y);v.z+=.26*v.y*v.y;v.z*=1+.18*v.y
+ coat(oval(ear,honey,s*.042,-.118,.008,.048,.16,.095,5,v=>{
+ v.x+=s*(.18*v.y-.34*v.y*v.y);v.z+=.26*v.y*v.y;v.z*=1+.26*v.y;v.x+=s*.1*sin(6*v.z+v.y*4)
  }),4100,.038,[0,-1,-.12],.0026)
- const eye=group(head,s*.082,.014,.159)
- eyes.push(eye);eye.rotation.y=s*.32;eye.rotation.z=s*.12
- oval(eye,0x522f20,0,0,0,.042,.034,.018)
+ const eye=group(head,s*.078,.012,.152)
+ eyes.push(eye);eye.rotation.y=s*.32;eye.rotation.z=s*.17;eye.scale.x=.90
+ oval(eye,0x482516,0,0,0,.046,.035,.018)
  oval(eye,0x1e1310,0,0,.006,.037,.029,.019,65)
- oval(eye,0x66351b,-s*.003,-.001,.014,.027,.026,.014,50)
+ oval(eye,0x824019,-s*.003,-.001,.014,.027,.026,.014,50)
  oval(eye,0x110e0e,-s*.004,.002,.02,.022,.022,.012,85)
- oval(eye,0xffffff,-.009,.012,.032,.006,.006,.003,40)
+ oval(eye,0xe9f6ff,-.009,.012,.032,.006,.003,.002,40)
  oval(eye,0xffedd8,.012,-.007,.031,.0025,.0025,.002)
- coat(oval(head,0xf2c68e,s*.089,.062,.136,.052,.02,.026),440,.011,[s,-.1,-.4],.0017)
+ coat(oval(head,0xd99b50,s*.089,.049,.132,.055,.021,.024),440,.011,[s,-.1,-.4],.0017)
  }
  // Muzzle, black lip line, nose leather, lower jaw and tongue
  oval(head,dark,0,-.103,.175,.101,.042,.092)
- coat(oval(head,0xf5c78a,0,-.038,.182,.092,.065,.105),2100,.011,[0,-.4,-1],.002)
+ coat(oval(head,0xefba74,0,-.038,.182,.092,.067,.115),2100,.011,[0,-.4,-1],.002)
  for(const s of [-1,1]){
- coat(oval(head,cream,s*.043,-.068,.221,.065,.059,.077),1350,.009,[s,-1,0],.0016)
+ coat(oval(head,cream,s*.039,-.068,.228,.062,.061,.079),1350,.009,[s,-1,0],.0016)
  for(let i=0;i<5;i++)oval(head,0x9e6f49,s*(.041+.01*i),-.066-.009*(i%2),.298-.002*i*i,.002,.002,.002)
  }
- oval(head,0x251e20,0,-.024,.287,.063,.041,.037,32,v=>{v.x*=1+.32*v.y})
- for(const s of [-1,1])oval(head,0x0b0808,s*.03,-.024,.316,.014,.009,.007)
+ oval(head,0x241d1c,0,-.028,.302,.058,.04,.036,45,v=>{v.x*=1+.32*v.y})
+ for(const s of [-1,1])oval(head,0x0b0808,s*.029,-.028,.33,.013,.009,.008)
  const jaw=group(head,0,-.093,.108)
  oval(jaw,cream,0,-.033,.085,.081,.032,.092)
  oval(jaw,dark,0,-.014,.09,.084,.028,.096)
  const tongue=group(jaw,0,.008,.138)
- oval(tongue,0xe57885,0,-.004,.055,.043,.014,.076,17,v=>{v.y-=Math.max(0,v.z)**2*2.1})
+ oval(tongue,0xd86e79,0,-.004,.055,.041,.013,.07,17,v=>{v.y-=Math.max(0,v.z)**2*2.1+.19*Math.exp(-55*v.x*v.x)})
  oval(tongue,0xbd556b,0,.009,.04,.0018,.0015,.052)
  const tail=[]
  let bone=group(body,0,.092,-.35)
@@ -163,7 +183,7 @@ export function createDog(world){
  legs.push({s,front,upper,lower,paw})
  }
  const gait=createGait(legs)
- const mouth=group(head,0,-.143,.302)
+ const mouth=group(head,0,-.143,.312)
  let tailPhase=0,lastTime=0,attention=0,nextLook=0,aim=0,blinkAt=2
  function pose(t,a,u,run,jump,carry,yaw,look,state={}){
  const {scratch=0,side=1,zone='head',bark=0,whine=0,speechOpen=0,ar=false}=state
@@ -232,5 +252,5 @@ export function createDog(world){
  paw.position.copy(foot);paw.rotation.x=-1.36*high+.4*jump+tracks[i].pos.y*2.5
  })
  }
- return {root,pose,mouth,legs,head,body,collar}
+ return {root,pose,mouth,legs,head,body,collar,lights}
 }
